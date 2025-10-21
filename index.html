@@ -73,7 +73,6 @@
             overflow-y: auto;
         }
 
-        /* Custom scrollbar for webkit browsers */
         .scrollable-text-box::-webkit-scrollbar {
             width: 8px;
             background: transparent;
@@ -390,16 +389,30 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, addDoc, onSnapshot, collection, query, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
         import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        setLogLevel('debug');
+        // This placeholder will be replaced by Vercel's build process.
+        const firebaseConfigString = 'VERCEL_VITE_FIREBASE_CONFIG';
+        let firebaseConfig;
         
-        // Global variables provided by the canvas environment
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        // In a real Vercel environment, this check is more complex.
+        // For simplicity, we assume if it's not the placeholder, it's valid JSON.
+        if (firebaseConfigString && firebaseConfigString !== 'VERCEL_VITE_FIREBASE_CONFIG') {
+            try {
+                firebaseConfig = JSON.parse(firebaseConfigString);
+            } catch (e) {
+                console.error("Error parsing Firebase config:", e);
+                // Assign a dummy object or handle the error as needed
+                firebaseConfig = null;
+            }
+        } else if (firebaseConfigString === 'VERCEL_VITE_FIREBASE_CONFIG') {
+             console.error("Firebase config placeholder was not replaced. Make sure VITE_FIREBASE_CONFIG is set in Vercel environment variables.");
+             firebaseConfig = null;
+        }
+
+        const appId = 'default-app-id'; 
 
         let db;
         let auth;
@@ -408,7 +421,6 @@
         const synth = new Tone.Synth().toDestination();
         const drawSound = new Tone.PolySynth().toDestination();
 
-        // Card data - 18 cards with images and new meanings
         const cards = [
             { name: "Mặt trời", image: "https://placehold.co/80x112/DAA520/000000?text=Mặt+trời", meaning: "Mặt trời đang soi sáng,\ncuộc đời bạn sắp có deal hời,\nkhông trúng xổ số thì cũng được miễn phí ship." },
             { name: "Mặt trăng", image: "https://placehold.co/80x112/4B0082/FFFFFF?text=Mặt+trăng", meaning: "Đừng đoán mò nữa,\ntrực giác mách bảo bạn sẽ tìm thấy món đồ bị mất\ndưới gầm giường thôi." },
@@ -475,7 +487,6 @@
             selectedCardCount: 0
         };
 
-        // UI state management
         function showScreen(screenId) {
             const screens = document.querySelectorAll('.screen');
             screens.forEach(s => s.style.display = 'none');
@@ -490,23 +501,19 @@
             }, 2000);
         }
 
-        // --- Firebase/Firestore Functions ---
         async function initializeFirebase() {
             try {
                 if (!firebaseConfig) {
-                    console.error("Firebase config is not defined.");
+                    console.error("Firebase config is not defined. Cannot initialize Firebase.");
                     elements.loadingScreen.style.display = 'none';
+                    showScreen('welcomeScreen');
                     return;
                 }
                 const app = initializeApp(firebaseConfig);
                 db = getFirestore(app);
                 auth = getAuth(app);
 
-                if (initialAuthToken) {
-                    await signInWithCustomToken(auth, initialAuthToken);
-                } else {
-                    await signInAnonymously(auth);
-                }
+                await signInAnonymously(auth);
 
                 userId = auth.currentUser.uid;
                 elements.userIdDisplay.textContent = `ID của bạn: ${userId}`;
@@ -515,8 +522,7 @@
                 console.error("Error initializing Firebase:", error);
             }
         }
-
-        async function saveReading(mode, selectedCards, summary) {
+         async function saveReading(mode, selectedCards, summary) {
             if (!userId) {
                 console.error("User not authenticated. Cannot save reading.");
                 return;
@@ -530,7 +536,7 @@
                     timestamp: serverTimestamp()
                 };
 
-                const readingsCollectionRef = collection(db, `artifacts/${appId}/users/${userId}/card_readings`);
+                const readingsCollectionRef = collection(db, `users/${userId}/card_readings`);
                 await addDoc(readingsCollectionRef, readingData);
                 console.log("Reading saved successfully!");
             } catch (error) {
@@ -544,7 +550,7 @@
                 return;
             }
 
-            const readingsCollectionRef = collection(db, `artifacts/${appId}/users/${userId}/card_readings`);
+            const readingsCollectionRef = collection(db, `users/${userId}/card_readings`);
             const q = query(readingsCollectionRef);
 
             onSnapshot(q, (querySnapshot) => {
@@ -557,7 +563,6 @@
                 console.error("Error fetching readings:", error);
             });
         }
-
         function displayReadings(readings) {
             elements.readingsList.innerHTML = '';
             if (readings.length === 0) {
@@ -565,7 +570,6 @@
                 return;
             }
             
-            // Sort readings by timestamp in descending order
             readings.sort((a, b) => b.timestamp?.toMillis() - a.timestamp?.toMillis());
 
             readings.forEach(reading => {
@@ -598,9 +602,6 @@
                 default: return 'Không xác định';
             }
         }
-
-
-        // --- Game Logic ---
         function shuffleDeck() {
             const shuffledCards = [...cards].sort(() => 0.5 - Math.random());
             return shuffledCards;
@@ -689,7 +690,7 @@
                 elements.cardInterpretations.appendChild(interpretationDiv);
             });
         }
-        
+
         async function showSummary() {
             showScreen('summaryScreen');
             elements.summaryMessage.textContent = 'Đang nhận thông điệp từ vũ trụ...';
@@ -714,33 +715,37 @@
                 promptText += `\n\nPhân tích lá bài này để đưa ra một lời khuyên chi tiết cho người dùng.`;
             }
 
-            const payload = {
-                contents: [{ parts: [{ text: promptText }] }],
-                systemInstruction: {
-                    parts: [{ text: "Bạn là một người hướng dẫn tâm linh, diễn giải ý nghĩa của các lá bài. Hãy trả lời bằng tiếng Việt, với giọng văn trang trọng nhưng gần gũi." }]
-                },
-            };
-            const apiKey = "";
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
-
             try {
-                const response = await fetch(apiUrl, {
+                const response = await fetch('/api/generate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
+                    body: JSON.stringify({ prompt: promptText })
                 });
 
                 const result = await response.json();
-                const summaryText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                
+                if (!response.ok) {
+                    throw new Error(result.error || 'Lỗi không xác định từ máy chủ');
+                }
+                
+                const summaryText = result.summary;
                 
                 if (summaryText) {
                     elements.summaryMessage.textContent = summaryText;
                 } else {
                     elements.summaryMessage.textContent = "Không thể tạo lời khuyên. Vui lòng thử lại.";
                 }
+
+                const reading = {
+                    mode: gameMode,
+                    cards: selectedCards.map(c => ({ name: c.name, image: c.image, meaning: c.meaning })),
+                    summary: summaryText
+                };
+                await saveReading(reading.mode, reading.cards, reading.summary);
+
             } catch (error) {
-                console.error("Error calling Gemini API:", error);
-                elements.summaryMessage.textContent = "Đã xảy ra lỗi khi kết nối. Vui lòng thử lại.";
+                console.error("Error calling backend API:", error);
+                elements.summaryMessage.textContent = `Đã xảy ra lỗi: ${error.message}. Vui lòng kiểm tra Logs trên Vercel.`;
             }
 
             selectedCards.forEach(card => {
@@ -750,13 +755,6 @@
                 img.className = 'w-10 h-auto rounded';
                 elements.summaryCardIcons.appendChild(img);
             });
-            
-            const reading = {
-                mode: gameMode,
-                cards: selectedCards.map(c => ({ name: c.name, image: c.image, meaning: c.meaning })),
-                summary: elements.summaryMessage.textContent
-            };
-            saveReading(reading.mode, reading.cards, reading.summary);
         }
 
         function resetGame() {
@@ -766,7 +764,6 @@
             showScreen('welcomeScreen');
         }
         
-        // --- Event Listeners ---
         elements.startButton.addEventListener('click', () => {
             showScreen('modeScreen');
         });
@@ -840,7 +837,6 @@
             elements.readingsModal.style.display = 'none';
         });
 
-        // Initialize on window load
         window.onload = function() {
             setTimeout(() => {
                 initializeFirebase().then(() => {
@@ -852,3 +848,4 @@
     </script>
 </body>
 </html>
+
